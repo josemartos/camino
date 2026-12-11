@@ -39,7 +39,10 @@ Create `src/components`, `src/lib`, `src/data` when first needed.
 ## Screenshot tests
 - Screenshot tests run **only in CI (Linux)**; locally they are skipped (they require `CI` to be set).
 - **Never generate screenshot baselines on macOS.** Rendering differs from Linux and CI will fail.
-- To create or update baselines: push your branch, then in GitHub go to Actions -> "Update screenshots" -> Run workflow, selecting that branch. It runs Playwright with `--update-snapshots` on Linux and commits the PNGs to the branch (it refuses to run on `main`).
+- To create or update baselines, either:
+  - add the `update-screenshots` label to the pull request (the workflow commits the new PNGs to the PR branch, then removes the label; same-repo PRs only), or
+  - Actions -> "Update screenshots" -> Run workflow on a branch (`workflow_dispatch`; only available once the workflow exists on `main`).
+  The workflow runs Playwright with `--update-snapshots` on Linux and refuses to run on `main`.
 - Commits pushed with the default `GITHUB_TOKEN` do not trigger the `pull_request` CI; push an empty commit or re-run checks afterwards.
 - The Playwright container tag in both workflows must match the `@playwright/test` version in `package.json`; update them together.
 

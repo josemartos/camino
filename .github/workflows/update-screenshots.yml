@@ -1,26 +1,43 @@
 name: Update screenshots
 
-# Manual: run from the branch whose baselines need regenerating.
 # Baselines must come from Linux (this runner), never from macOS.
+# Trigger 1: add the "update-screenshots" label to a pull request (label is removed afterwards).
+# Trigger 2: run manually (workflow_dispatch) on a branch that already has this workflow.
 on:
+  pull_request:
+    types: [labeled]
   workflow_dispatch:
 
 permissions:
   contents: write
+  pull-requests: write
+
+concurrency:
+  group: update-screenshots-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: false
 
 jobs:
   update:
     runs-on: ubuntu-latest
+    # Only for the right label, and never for fork PRs (the token can't push to forks).
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.label.name == 'update-screenshots' &&
+       github.event.pull_request.head.repo.full_name == github.repository)
+    env:
+      BRANCH: ${{ github.head_ref || github.ref_name }}
     # Keep this tag in sync with @playwright/test in package.json
     container:
       image: mcr.microsoft.com/playwright:v1.66.0-noble
     steps:
       - name: Refuse to run on main
-        if: github.ref_name == 'main'
+        if: env.BRANCH == 'main'
         run: |
-          echo "Never update baselines on main. Run this workflow on a feature branch."
+          echo "Never update baselines on main. Use a feature branch."
           exit 1
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BRANCH }}
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - run: npm ci
       - run: npx playwright test --grep @visual --update-snapshots --workers=1
@@ -36,4 +53,15 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add e2e/__screenshots__
           git commit -m "test: update screenshot baselines"
-          git push origin "HEAD:${{ github.ref_name }}"
+          git push origin "HEAD:$BRANCH"
+      - name: Remove the label
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            await github.rest.issues.removeLabel({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.payload.pull_request.number,
+              name: 'update-screenshots',
+            });
