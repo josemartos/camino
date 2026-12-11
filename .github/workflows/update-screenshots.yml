@@ -1,0 +1,39 @@
+name: Update screenshots
+
+# Manual: run from the branch whose baselines need regenerating.
+# Baselines must come from Linux (this runner), never from macOS.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    # Keep this tag in sync with @playwright/test in package.json
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.0-noble
+    steps:
+      - name: Refuse to run on main
+        if: github.ref_name == 'main'
+        run: |
+          echo "Never update baselines on main. Run this workflow on a feature branch."
+          exit 1
+      - uses: actions/checkout@v4
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - run: npm ci
+      - run: npx playwright test --grep @visual --update-snapshots --workers=1
+        env:
+          CI: "true"
+      - name: Commit updated baselines
+        run: |
+          if [ -z "$(git status --porcelain e2e/__screenshots__)" ]; then
+            echo "Baselines unchanged."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add e2e/__screenshots__
+          git commit -m "test: update screenshot baselines"
+          git push origin "HEAD:${{ github.ref_name }}"
